@@ -218,6 +218,31 @@ impl SectionType {
     }
 }
 
+fn lang_from_extension(ext: &str) -> Option<&'static str> {
+    match ext {
+        "rs" => Some("rust"),
+        "c" | "h" => Some("c"),
+        "cpp" | "hpp" | "cc" | "cxx" => Some("cpp"),
+        "go" => Some("go"),
+        "java" => Some("java"),
+        "js" => Some("javascript"),
+        "ts" => Some("typescript"),
+        "swift" => Some("swift"),
+        "sv" | "svh" => Some("systemverilog"),
+        "v" => Some("verilog"),
+        "py" => Some("python"),
+        "rb" => Some("ruby"),
+        "sh" => Some("shell"),
+        "html" => Some("html"),
+        "xml" => Some("xml"),
+        "sql" => Some("sql"),
+        "lua" => Some("lua"),
+        "hs" => Some("haskell"),
+        "css" => Some("css"),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Visibility {
@@ -1475,11 +1500,15 @@ fn cmd_edit(
         }
     }
 
-    // Create temp file
+    // Create temp file with matching extension for editor syntax highlighting
+    let file_ext = file
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("rs");
     let name_part = names.join("_");
     let temp = tempfile::Builder::new()
         .prefix(&format!("mono_edit_{}_", name_part))
-        .suffix(".rs")
+        .suffix(&format!(".{}", file_ext))
         .tempfile()?;
 
     let temp_path = temp.path().to_path_buf();
@@ -2199,19 +2228,42 @@ fn cmd_init(
         .and_then(|s| s.to_str())
         .unwrap_or("rs");
 
-    if ext != "rs" {
+    let lang = lang_from_extension(ext);
+    if lang.is_none() {
         eprintln!(
-            "warning: only .rs files are fully supported in Phase 1 (got .{}), using //# prefix",
+            "warning: unrecognized extension .{}, using //# prefix",
             ext
         );
     }
+    let lang_str = lang.unwrap_or("unknown");
 
     let desc = description.unwrap_or("A new monobase project.");
 
-    let content = format!(
-        r#"//# mono 0.1
+    let content = match ext {
+        "sv" | "svh" | "v" => format!(
+            r#"//# mono 0.1
 //# name: {}
-//# lang: rust
+//# lang: {}
+//# description: {}
+
+//#[imports]
+//# type: config
+//# brief: Package imports and includes.
+
+//#[top]
+//# type: module
+//# uses: imports
+//# brief: Top-level module.
+
+module top;
+endmodule
+"#,
+            project_name, lang_str, desc
+        ),
+        _ => format!(
+            r#"//# mono 0.1
+//# name: {}
+//# lang: {}
 //# description: {}
 
 //#[imports]
@@ -2227,21 +2279,28 @@ fn main() {{
     println!("Hello, monobase!");
 }}
 "#,
-        project_name, desc
-    );
+            project_name, lang_str, desc
+        ),
+    };
 
     fs::write(file, &content)?;
+
+    let sections_created = match ext {
+        "sv" | "svh" | "v" => vec!["imports", "top"],
+        _ => vec!["imports", "main"],
+    };
 
     if matches!(cli.format, OutputFormat::Json) {
         let output = serde_json::json!({
             "file": file.display().to_string(),
-            "sections_created": ["imports", "main"],
+            "sections_created": sections_created,
         });
         println!("{}", serde_json::to_string_pretty(&output).unwrap());
     } else {
         println!(
-            "Created {} with monobase header and 2 starter sections.",
-            file.display()
+            "Created {} with monobase header and {} starter sections.",
+            file.display(),
+            sections_created.len()
         );
     }
 
