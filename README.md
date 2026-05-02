@@ -11,7 +11,7 @@ section markers. The `mono` tool parses those markers and gives you sliced
 views of exactly the code you need. No custom file format. No build step.
 Your files compile directly with standard toolchains.
 
-**Current status:** Phase 1 — Rust-only (`.rs` files), single-language support.
+*Note: this is more of an experiment rather than an actually practical way to organize codebases.
 
 ## Quick Start
 
